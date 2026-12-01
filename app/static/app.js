@@ -1,6 +1,7 @@
 import { playDoa } from "./js/tts.js";
 import { initMap3D } from "./js/map3d.js";
 import { showScene } from "./js/scenes3d.js";
+import { countdownTarget, countdownParts } from "./js/countdown.js";
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -280,3 +281,172 @@ async function renderTranslator() {
 }
 
 renderTranslator();
+
+// ---- Names (editable in the header, persisted in localStorage) ----
+
+const NAMES_KEY = "umrah-names";
+const DEFAULT_NAMES = { name1: "Suami", name2: "Istri" };
+
+function loadNames() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAMES_KEY) ?? "null");
+    if (saved && typeof saved.name1 === "string" && typeof saved.name2 === "string") {
+      return saved;
+    }
+  } catch {
+    // Corrupt stored value: fall back to defaults.
+  }
+  return { ...DEFAULT_NAMES };
+}
+
+function initNames() {
+  const name1 = document.getElementById("name-1");
+  const name2 = document.getElementById("name-2");
+  if (!name1 || !name2) return;
+  const names = loadNames();
+  name1.textContent = names.name1;
+  name2.textContent = names.name2;
+  const save = () => {
+    localStorage.setItem(
+      NAMES_KEY,
+      JSON.stringify({
+        name1: name1.textContent.trim() || DEFAULT_NAMES.name1,
+        name2: name2.textContent.trim() || DEFAULT_NAMES.name2,
+      }),
+    );
+  };
+  // Save on every edit and on blur (blur also restores a default if
+  // the user emptied a name).
+  for (const span of [name1, name2]) {
+    span.addEventListener("input", save);
+    span.addEventListener("blur", () => {
+      if (!span.textContent.trim()) {
+        span.textContent = span === name1 ? DEFAULT_NAMES.name1 : DEFAULT_NAMES.name2;
+      }
+      save();
+    });
+  }
+}
+
+initNames();
+
+// ---- Countdown to departure (fixed target, updated every second) ----
+
+function initCountdown() {
+  const element = document.getElementById("countdown");
+  if (!element) return;
+  const target = countdownTarget();
+  const tick = () => {
+    const now = new Date();
+    if (now >= target) {
+      element.textContent = "Sudah berangkat — semoga umrahnya mabrur.";
+      return;
+    }
+    const { days, hours, minutes, seconds } = countdownParts(target, now);
+    element.textContent =
+      `Berangkat dalam ${days} hari ${hours} jam ${minutes} menit ${seconds} detik ` +
+      `(17 Jan 2027, 10:00 WIB)`;
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+initCountdown();
+
+// ---- Checklist (persisted in localStorage, works offline) ----
+
+function initChecklist() {
+  const boxes = document.querySelectorAll("input[type='checkbox'][data-checklist-key]");
+  if (!boxes.length) return;
+  const progress = document.getElementById("checklist-progress");
+  const updateProgress = () => {
+    if (!progress) return;
+    const done = [...boxes].filter((box) => box.checked).length;
+    progress.textContent = `${done} dari ${boxes.length} selesai`;
+  };
+  for (const box of boxes) {
+    const key = `umrah-checklist-${box.dataset.checklistKey}`;
+    box.checked = localStorage.getItem(key) === "1";
+    box.addEventListener("change", () => {
+      localStorage.setItem(key, box.checked ? "1" : "0");
+      updateProgress();
+    });
+  }
+  updateProgress();
+}
+
+initChecklist();
+
+// ---- Itinerary (fetched from /api/itinerary) ----
+
+function itineraryDay(day) {
+  const section = el("section");
+  section.className = "itinerary-day";
+  const date = new Date(`${day.date}T00:00:00+07:00`);
+  const dateText = date.toLocaleDateString("id-ID", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Jakarta",
+  });
+  section.appendChild(el("h3", `Hari ${day.day} — ${day.title} (${dateText})`));
+  if (day.hotel) section.appendChild(el("p", `Menginap: ${day.hotel}`));
+  const list = el("ul");
+  for (const activity of day.activities ?? []) {
+    list.appendChild(el("li", activity));
+  }
+  section.appendChild(list);
+  return section;
+}
+
+async function renderItinerary() {
+  const container = document.getElementById("itinerary-content");
+  if (!container) return;
+  try {
+    const response = await fetch("/api/itinerary");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const itinerary = await response.json();
+    container.replaceChildren();
+
+    container.appendChild(el("p", `${itinerary.title} — ${itinerary.package}`));
+
+    const flights = el("div");
+    flights.appendChild(el("h3", "Penerbangan"));
+    for (const leg of [itinerary.outbound, itinerary.return]) {
+      if (!leg) continue;
+      flights.appendChild(
+        el(
+          "p",
+          `${leg.flight} ${leg.from} → ${leg.to}: berangkat ${leg.depart}, tiba ${leg.arrive}`,
+        ),
+      );
+    }
+    container.appendChild(flights);
+
+    const hotels = el("div");
+    hotels.appendChild(el("h3", "Hotel"));
+    for (const [city, hotel] of [
+      ["Makkah", itinerary.hotels?.makkah],
+      ["Madinah", itinerary.hotels?.madinah],
+    ]) {
+      if (!hotel) continue;
+      hotels.appendChild(el("p", `${city}: ${hotel.name} — ${hotel.distance_m} m`));
+    }
+    container.appendChild(hotels);
+
+    const days = el("div");
+    days.appendChild(el("h3", "Rencana harian"));
+    for (const day of itinerary.days ?? []) {
+      days.appendChild(itineraryDay(day));
+    }
+    container.appendChild(days);
+  } catch (error) {
+    container.replaceChildren(
+      el("p", "Itinerary gagal dimuat. Periksa koneksi lalu muat ulang halaman."),
+    );
+    console.error("Failed to load itinerary:", error);
+  }
+}
+
+renderItinerary();

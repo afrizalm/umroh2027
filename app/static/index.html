@@ -9,6 +9,13 @@
   <body>
     <header>
       <h1>Panduan Umrah</h1>
+      <p id="couple-names">
+        <span id="name-1" contenteditable="true" spellcheck="false" aria-label="Nama jemaah pertama">Suami</span>
+        &amp;
+        <span id="name-2" contenteditable="true" spellcheck="false" aria-label="Nama jemaah kedua">Istri</span>
+        <span class="names-hint">(ketuk nama untuk mengubah)</span>
+      </p>
+      <p id="countdown" aria-label="Hitung mundur keberangkatan">Menghitung mundur…</p>
       <nav aria-label="Bagian aplikasi">
         <a href="#panduan" aria-current="page">Panduan</a>
         <a href="#peta">Peta 3D</a>
@@ -45,11 +52,35 @@
       </section>
       <section id="itinerary" aria-labelledby="itinerary-heading">
         <h2 id="itinerary-heading">Itinerary</h2>
-        <p>Segera hadir.</p>
+        <div id="itinerary-content">
+          <p>Memuat itinerary…</p>
+        </div>
       </section>
       <section id="checklist" aria-labelledby="checklist-heading">
         <h2 id="checklist-heading">Checklist</h2>
-        <p>Segera hadir.</p>
+        <p id="checklist-progress"></p>
+        <h3>Persiapan &amp; Pengepakan</h3>
+        <ul class="checklist">
+          <li><label><input type="checkbox" data-checklist-key="paspor" /> Paspor masih berlaku</label></li>
+          <li><label><input type="checkbox" data-checklist-key="visa" /> Visa umrah sudah terbit</label></li>
+          <li><label><input type="checkbox" data-checklist-key="tiket" /> Tiket SV 817 / SV 826 sudah di tangan</label></li>
+          <li><label><input type="checkbox" data-checklist-key="ihram" /> Pakaian ihram disiapkan</label></li>
+          <li><label><input type="checkbox" data-checklist-key="pakaian" /> Pakaian sehari-hari &amp; perlengkapan salat dikemas</label></li>
+          <li><label><input type="checkbox" data-checklist-key="obat" /> Obat-obatan pribadi dibawa</label></li>
+          <li><label><input type="checkbox" data-checklist-key="uang" /> Uang saku (riyal) &amp; kartu disiapkan</label></li>
+          <li><label><input type="checkbox" data-checklist-key="tas" /> Tas &amp; koper sudah dikemas</label></li>
+          <li><label><input type="checkbox" data-checklist-key="charger" /> Charger &amp; power bank dibawa</label></li>
+          <li><label><input type="checkbox" data-checklist-key="tasreh" /> Tasreh (izin) Raudhah sudah diurus</label></li>
+        </ul>
+        <h3>Kemajuan Ritual Umrah</h3>
+        <ul class="checklist">
+          <li><label><input type="checkbox" data-checklist-key="ritual-niat-ihram" /> Niat ihram dari miqat</label></li>
+          <li><label><input type="checkbox" data-checklist-key="ritual-tawaf" /> Tawaf selesai</label></li>
+          <li><label><input type="checkbox" data-checklist-key="ritual-sai" /> Sa'i selesai</label></li>
+          <li><label><input type="checkbox" data-checklist-key="ritual-cukur" /> Cukur / tahallul selesai</label></li>
+          <li><label><input type="checkbox" data-checklist-key="ritual-tertib" /> Tertib (urutan rukun dijaga)</label></li>
+          <li><label><input type="checkbox" data-checklist-key="ritual-thawaf-wada" /> Thawaf Wada' selesai</label></li>
+        </ul>
       </section>
       <section id="translator" aria-labelledby="translator-heading">
         <h2 id="translator-heading">Translator</h2>

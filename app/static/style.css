@@ -180,3 +180,57 @@ main section {
   background: rgba(255, 255, 255, 0.95);
   border-top: 1px solid var(--border);
 }
+
+#couple-names {
+  font-size: 1.1rem;
+  margin: 0.25rem 0;
+}
+
+#couple-names [contenteditable] {
+  font-weight: 700;
+  border-bottom: 1px dashed var(--border);
+  padding: 0 0.15rem;
+  outline: none;
+}
+
+#couple-names [contenteditable]:focus {
+  border-bottom-color: var(--accent);
+  background: var(--card-bg);
+}
+
+.names-hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+#countdown {
+  font-weight: 600;
+  color: var(--accent);
+  margin: 0.25rem 0;
+}
+
+.checklist {
+  list-style: none;
+  padding-left: 0;
+}
+
+.checklist li {
+  margin: 0.4rem 0;
+}
+
+.checklist input[type="checkbox"] {
+  margin-right: 0.5rem;
+  accent-color: var(--accent);
+}
+
+.checklist label:has(input[type="checkbox"]:checked) {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.itinerary-day {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
