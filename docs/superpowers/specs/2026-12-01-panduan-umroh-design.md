@@ -1,7 +1,7 @@
 # Desain: Aplikasi Panduan Umroh (Pasangan) + Guide 3D + Voice Translator
 
 - **Tanggal:** 1 Desember 2026
-- **Status:** Disetujui user 1 Des 08:15 WIB — pembangunan berjalan (Subagent-driven, dipilih user 08:20 WIB)
+- **Status:** Selesai — digabung ke `main` 1 Des 2026 (HEAD 719e1ba); aplikasi siap di-deploy
 - **Pemilik:** pasangan suami istri, berangkat umroh **Minggu, 17 Januari 2027**
 - **Bentuk:** aplikasi web PWA (Rust, container Docker), dibuka lewat browser di HP/komputer dan bisa dipasang sebagai aplikasi
 
