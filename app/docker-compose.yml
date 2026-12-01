@@ -1,0 +1,21 @@
+# Panduan Umroh — docker compose
+#
+# Jalankan dari direktori app/ (direktori yang berisi file ini):
+#   cd app && docker compose up -d
+#
+# Riwayat chat tersimpan di ./data/app.db (volume ./data:/app/data)
+# dan bertahan saat container di-restart atau di-rebuild.
+# Kode ruang chat dibaca dari file .env (lihat .env.example).
+
+services:
+  umrah-guide:
+    build: .
+    image: umrah-guide
+    container_name: umrah-guide
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/app/data
+    env_file:
+      - .env
+    restart: unless-stopped
