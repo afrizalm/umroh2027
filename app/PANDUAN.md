@@ -78,6 +78,23 @@ docker compose down           # hentikan container (data chat tetap ada)
 4. Jangan bagikan kode ini ke orang lain: siapa pun yang tahu kode
    dan URL aplikasi bisa masuk ke ruang chat pasangan.
 
+## Penerjemah suara (MyMemory)
+
+Penerjemah memakai layanan gratis MyMemory. Tanpa email kontak,
+kuotanya hanya **5.000 karakter/hari per alamat IP** — di host bersama
+(VPS/Colab) kuota ini bisa sudah habis sebelum dipakai, sehingga
+penerjemah menjawab *"translation unavailable"*.
+
+Supaya kuota naik menjadi **50.000 karakter/hari**, isi email kontak di
+`.env` (tanpa daftar akun, tanpa kunci API):
+
+```bash
+MYMEMORY_EMAIL=alamat@email.com
+```
+
+Lalu restart container: `docker compose up -d`. Email ini dikirim ke
+MyMemory di setiap request penerjemahan, hanya sebagai alamat kontak.
+
 ## Di mana riwayat chat tersimpan
 
 Riwayat chat tersimpan di database SQLite **`./data/app.db`** di
