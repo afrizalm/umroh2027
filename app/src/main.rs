@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 use tower_http::services::ServeDir;
 
 mod content;
+mod translate;
 
 async fn health() -> Json<Value> {
     Json(json!({"status": "ok"}))
@@ -16,6 +17,7 @@ async fn main() {
     let app = Router::new()
         .route("/health", get(health))
         .merge(content::routes())
+        .merge(translate::routes())
         .fallback_service(ServeDir::new("static"));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080")

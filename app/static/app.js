@@ -114,3 +114,169 @@ async function renderMap() {
 }
 
 renderMap();
+
+// ---- Translator (Indonesia <-> Arab) ----
+
+const LANG_LABEL = { id: "Indonesia", ar: "Arab" };
+const SPEECH_LANG = { id: "id-ID", ar: "ar-SA" };
+
+// Reads text aloud, following the same speechSynthesis approach as
+// playDoa in js/tts.js.
+function speak(text, lang) {
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = SPEECH_LANG[lang];
+  speechSynthesis.speak(utterance);
+}
+
+function phraseCard(phrase) {
+  const card = el("article");
+  card.className = "phrase-card";
+
+  const arabic = el("p", phrase.arabic);
+  arabic.className = "doa-arabic";
+  arabic.setAttribute("dir", "rtl");
+  arabic.setAttribute("lang", "ar");
+  card.appendChild(arabic);
+
+  card.appendChild(el("p", phrase.latin)).className = "doa-latin";
+  card.appendChild(el("p", phrase.meaning));
+
+  const play = el("button", "▶ Dengarkan");
+  play.type = "button";
+  play.className = "doa-play";
+  play.setAttribute("aria-label", `Dengarkan frasa: ${phrase.latin}`);
+  play.addEventListener("click", () => speak(phrase.arabic, "ar"));
+  card.appendChild(play);
+
+  return card;
+}
+
+async function renderTranslator() {
+  const section = document.getElementById("translator");
+  if (!section) return;
+  const heading = section.querySelector("h2");
+  section.replaceChildren(heading);
+
+  // Direction state: Indonesia -> Arab by default.
+  let from = "id";
+  let to = "ar";
+
+  const direction = el("p", `${LANG_LABEL[from]} → ${LANG_LABEL[to]}`);
+  direction.className = "translator-direction";
+  section.appendChild(direction);
+
+  const input = el("input");
+  input.type = "text";
+  input.id = "translator-input";
+  input.setAttribute("aria-label", "Teks untuk diterjemahkan");
+  input.placeholder = "Ketik atau ucapkan teks…";
+  section.appendChild(input);
+
+  const controls = el("div");
+  controls.className = "translator-controls";
+
+  const SpeechRecognition =
+    window.SpeechRecognition || window.webkitSpeechRecognition;
+  const mic = el("button", "🎤 Ucapkan");
+  mic.type = "button";
+  mic.id = "translator-mic";
+  if (!SpeechRecognition) {
+    mic.disabled = true;
+    mic.title = "Pengenalan suara tidak didukung browser ini.";
+  }
+  mic.addEventListener("click", () => {
+    const recognition = new SpeechRecognition();
+    recognition.lang = SPEECH_LANG[from];
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      input.value = event.results[0][0].transcript;
+      translate();
+    };
+    recognition.onerror = () => {
+      output.textContent = "Pengenalan suara gagal. Coba ketik teksnya.";
+    };
+    recognition.start();
+  });
+  controls.appendChild(mic);
+
+  const swap = el("button", "⇄ Tukar arah");
+  swap.type = "button";
+  swap.id = "translator-swap";
+  swap.addEventListener("click", () => {
+    [from, to] = [to, from];
+    direction.textContent = `${LANG_LABEL[from]} → ${LANG_LABEL[to]}`;
+    input.setAttribute(
+      "dir",
+      from === "ar" ? "rtl" : "ltr",
+    );
+    input.value = output.textContent;
+    output.textContent = "";
+  });
+  controls.appendChild(swap);
+
+  const go = el("button", "Terjemahkan");
+  go.type = "button";
+  go.id = "translator-go";
+  go.addEventListener("click", translate);
+  controls.appendChild(go);
+
+  section.appendChild(controls);
+
+  const output = el("p", "");
+  output.id = "translator-output";
+  output.className = "translator-output";
+  output.setAttribute("dir", "rtl");
+  output.setAttribute("lang", "ar");
+  section.appendChild(output);
+
+  const speakOut = el("button", "🔊 Dengarkan hasil");
+  speakOut.type = "button";
+  speakOut.id = "translator-speak";
+  speakOut.addEventListener("click", () => {
+    if (output.textContent) speak(output.textContent, to);
+  });
+  section.appendChild(speakOut);
+
+  async function translate() {
+    const text = input.value.trim();
+    if (!text) return;
+    output.textContent = "Menerjemahkan…";
+    try {
+      const response = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, from, to }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const result = await response.json();
+      output.textContent = result.translated;
+      output.setAttribute("dir", to === "ar" ? "rtl" : "ltr");
+      output.setAttribute("lang", to);
+    } catch (error) {
+      output.textContent = "Terjemahan tidak tersedia. Coba lagi nanti.";
+      console.error("Failed to translate:", error);
+    }
+  }
+
+  // Phrasebook below the translator, as an offline fallback: tap a
+  // phrase to hear it spoken in Arabic.
+  const list = el("div");
+  list.id = "phrasebook";
+  section.appendChild(list);
+  try {
+    const response = await fetch("/api/phrasebook");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const book = await response.json();
+    list.appendChild(el("h3", book.title ?? "Frasa Umum"));
+    for (const phrase of book.phrases ?? []) {
+      list.appendChild(phraseCard(phrase));
+    }
+  } catch (error) {
+    list.replaceChildren(
+      el("p", "Frasa gagal dimuat. Periksa koneksi lalu muat ulang halaman."),
+    );
+    console.error("Failed to load phrasebook:", error);
+  }
+}
+
+renderTranslator();
