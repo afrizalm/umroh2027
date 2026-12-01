@@ -101,3 +101,53 @@ main section {
   font-size: 0.85rem;
   color: var(--muted);
 }
+
+#map3d {
+  position: relative;
+  height: 420px;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #f2efe9;
+  touch-action: none;
+}
+
+#map3d canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.map-note {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.map-popup {
+  position: absolute;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.95);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.map-popup h3 {
+  margin: 0 0 0.25rem;
+}
+
+.map-popup p {
+  margin: 0 0 0.5rem;
+}
+
+.map-popup-close {
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.4rem;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}

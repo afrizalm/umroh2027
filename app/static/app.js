@@ -1,4 +1,5 @@
 import { playDoa } from "./js/tts.js";
+import { initMap3D } from "./js/map3d.js";
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -73,3 +74,21 @@ async function renderGuide() {
 }
 
 renderGuide();
+
+async function renderMap() {
+  const container = document.getElementById("map3d");
+  if (!container) return;
+  try {
+    const response = await fetch("/api/doors");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const doors = await response.json();
+    await initMap3D(container, doors.gates);
+  } catch (error) {
+    container.replaceChildren(
+      el("p", "Peta 3D gagal dimuat. Periksa koneksi lalu muat ulang halaman."),
+    );
+    console.error("Failed to load 3D map:", error);
+  }
+}
+
+renderMap();
