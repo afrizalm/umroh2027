@@ -469,11 +469,11 @@ const FALLBACK_HOTELS = [
 ];
 
 // ---- Share location into the chat (Task 9) ----
-// The chat does not exist yet: Task 9 builds it as a WebSocket
-// (GET /ws/chat?code=<ROOM_CODE>). Until then, sendChatMessage sends
-// {sender, kind: "location", lat, lon} over the chat socket if one is
-// open, and otherwise queues the message in pendingChatOutbox, which
-// Task 9's chat module flushes by calling setChatSocket on connect.
+// The chat is a WebSocket (GET /ws/chat?code=<ROOM_CODE>): sendChatMessage
+// sends {sender, kind: "location", lat, lon} over the chat socket if one
+// is open, and otherwise queues the message in pendingChatOutbox, which
+// the chat module flushes by calling setChatSocket from the socket's
+// `open` event (only then is the socket guaranteed OPEN — see Task 9).
 // The GPS panel never breaks because the chat isn't there yet.
 let chatSocket = null;
 const pendingChatOutbox = [];
@@ -604,3 +604,136 @@ function initGps() {
 }
 
 initGps();
+
+// ---- Chat — one WebSocket room for the couple (Task 9) ----
+// History is loaded from GET /api/chat/messages on join; new messages
+// arrive over GET /ws/chat?code=<ROOM_CODE> and are broadcast by the
+// server to both phones. Text is sent through sendChatMessage, the same
+// path the GPS "share location" button uses, so a location shared
+// before the socket opens is queued in pendingChatOutbox and flushed
+// once the socket is open (see setChatSocket).
+
+const ROOM_CODE_KEY = "umrah-room-code";
+const DEFAULT_ROOM_CODE = "umrah-2027";
+
+function loadRoomCode() {
+  try {
+    const saved = localStorage.getItem(ROOM_CODE_KEY);
+    if (saved) return saved;
+  } catch {
+    // Storage unavailable: fall back to the default code.
+  }
+  return DEFAULT_ROOM_CODE;
+}
+
+function saveRoomCode(code) {
+  try {
+    localStorage.setItem(ROOM_CODE_KEY, code);
+  } catch {
+    // Storage unavailable: the code still works for this session.
+  }
+}
+
+function renderChatMessage(message) {
+  const item = el("li");
+  item.className = "chat-message";
+  if (message.kind === "location" && typeof message.lat === "number" && typeof message.lon === "number") {
+    item.textContent = `${message.sender}: Lokasi dibagikan: ${message.lat}, ${message.lon}`;
+  } else {
+    item.textContent = `${message.sender}: ${message.text ?? ""}`;
+  }
+  return item;
+}
+
+function initChat() {
+  const status = document.getElementById("chat-status");
+  const codeForm = document.getElementById("chat-code-form");
+  const codeInput = document.getElementById("chat-code");
+  const messagesEl = document.getElementById("chat-messages");
+  const form = document.getElementById("chat-form");
+  const input = document.getElementById("chat-input");
+  const sendStatus = document.getElementById("chat-send-status");
+  if (!status || !codeForm || !codeInput || !messagesEl || !form || !input || !sendStatus) return;
+
+  codeInput.value = loadRoomCode();
+  let socket = null;
+
+  async function loadHistory(code) {
+    try {
+      const response = await fetch(`/api/chat/messages?code=${encodeURIComponent(code)}`);
+      if (response.status === 403) {
+        status.textContent = "Kode ruangan salah — periksa kode lalu coba lagi.";
+        return false;
+      }
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const history = await response.json();
+      messagesEl.replaceChildren();
+      for (const message of history) {
+        messagesEl.appendChild(renderChatMessage(message));
+      }
+      return true;
+    } catch (error) {
+      status.textContent = "Riwayat chat gagal dimuat. Periksa koneksi lalu muat ulang halaman.";
+      console.error("Failed to load chat history:", error);
+      return false;
+    }
+  }
+
+  function connect(code) {
+    if (socket) socket.close();
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    socket = new WebSocket(
+      `${protocol}//${window.location.host}/ws/chat?code=${encodeURIComponent(code)}`,
+    );
+    socket.addEventListener("open", () => {
+      status.textContent = "Chat terhubung.";
+      // Flush queued messages (e.g. a location shared before the
+      // socket opened) — only now is the socket guaranteed OPEN.
+      setChatSocket(socket);
+    });
+    socket.addEventListener("message", (event) => {
+      try {
+        messagesEl.appendChild(renderChatMessage(JSON.parse(event.data)));
+      } catch (error) {
+        console.error("Failed to parse chat message:", error);
+      }
+    });
+    socket.addEventListener("close", () => {
+      status.textContent = "Chat terputus — masuk kembali untuk menyambung.";
+    });
+    socket.addEventListener("error", () => {
+      status.textContent = "Chat tidak dapat terhubung — periksa kode ruangan dan koneksi.";
+    });
+  }
+
+  codeForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const code = codeInput.value.trim();
+    if (!code) return;
+    saveRoomCode(code);
+    if (await loadHistory(code)) connect(code);
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const result = sendChatMessage({
+      sender: loadNames().name1,
+      kind: "text",
+      text,
+    });
+    sendStatus.textContent =
+      result === "sent"
+        ? ""
+        : "Pesan tersimpan — akan dikirim saat chat terhubung.";
+    input.value = "";
+  });
+
+  // Join automatically with the saved (or default) code.
+  loadHistory(loadRoomCode()).then((ok) => {
+    if (ok) connect(loadRoomCode());
+  });
+}
+
+initChat();
