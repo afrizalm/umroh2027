@@ -249,3 +249,25 @@ main section {
   border: 1px solid var(--border);
   border-radius: 0.5rem;
 }
+
+/* Update prompt (Task 10): shown when a new service worker takes over. */
+#update-prompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1rem;
+  margin: 1rem 0;
+  border: 1px solid var(--accent);
+  border-radius: 0.5rem;
+  background: var(--card-bg);
+}
+
+#update-prompt[hidden] {
+  display: none;
+}
+
+#update-message {
+  margin: 0;
+  font-weight: 700;
+}

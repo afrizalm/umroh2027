@@ -3,6 +3,7 @@ import { initMap3D } from "./js/map3d.js";
 import { showScene } from "./js/scenes3d.js";
 import { countdownTarget, countdownParts } from "./js/countdown.js";
 import { haversineMeters, formatDistance } from "./js/distance.js";
+import { registerServiceWorker } from "./js/pwa.js";
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -96,6 +97,16 @@ async function renderGuide() {
     console.error("Failed to load guide:", error);
   }
 }
+
+// ---- PWA — service worker registration + update prompt (Task 10) ----
+// The prompt text itself lives in js/pwa.js (UPDATE_MESSAGE) and is
+// shown when a new worker takes control (CACHE_VERSION bumped).
+registerServiceWorker().catch((error) => {
+  console.error("Failed to register service worker:", error);
+});
+document.getElementById("update-reload")?.addEventListener("click", () => {
+  window.location.reload();
+});
 
 renderGuide();
 

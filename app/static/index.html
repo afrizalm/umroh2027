@@ -3,7 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0b6e4f" />
     <title>Panduan Umrah</title>
+    <link rel="manifest" href="/manifest.json" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -27,6 +29,10 @@
       </nav>
     </header>
     <main>
+      <div id="update-prompt" hidden role="status">
+        <p id="update-message"></p>
+        <button type="button" id="update-reload">Muat ulang</button>
+      </div>
       <section id="panduan" aria-labelledby="panduan-heading">
         <h2 id="panduan-heading">Panduan Umrah</h2>
         <p id="guide-source"></p>
