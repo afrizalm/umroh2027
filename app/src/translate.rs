@@ -1,4 +1,6 @@
-use axum::{http::StatusCode, routing::post, Json, Router};
+use std::collections::HashMap;
+
+use axum::{extract::Query, http::StatusCode, routing::post, Json, Router};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -6,6 +8,10 @@ use serde_json::{json, Value};
 // never needs its own API key and the provider stays swappable in one
 // place. On any provider failure the brief pins HTTP 502 with
 // {"error": "translation unavailable"}.
+//
+// The endpoint is gated on the room code (?code=), like the chat: the
+// MyMemory anonymous quota is shared and exhaustible, so the public
+// URL must not be an open proxy for strangers to burn.
 const MYMEMORY_URL: &str = "https://api.mymemory.translated.net/get";
 
 #[derive(Deserialize)]
@@ -20,9 +26,17 @@ fn is_lang(lang: &str) -> bool {
 }
 
 async fn translate(
+    Query(query): Query<HashMap<String, String>>,
     Json(req): Json<TranslateRequest>,
 ) -> Result<Json<Value>, (StatusCode, Json<Value>)> {
-    if req.text.trim().is_empty() || !is_lang(&req.from) || !is_lang(&req.to) {
+    if query.get("code").map(|c| c.as_str()) != Some(crate::chat::room_code().as_str()) {
+        return Err((
+            StatusCode::FORBIDDEN,
+            Json(json!({"error": "wrong room code"})),
+        ));
+    }
+    if req.text.trim().is_empty() || !is_lang(&req.from) || !is_lang(&req.to) || req.from == req.to
+    {
         return Err((
             StatusCode::BAD_REQUEST,
             Json(json!({"error": "invalid request"})),
@@ -33,6 +47,7 @@ async fn translate(
     let res = reqwest::Client::new()
         .get(MYMEMORY_URL)
         .query(&[("q", req.text.as_str()), ("langpair", langpair.as_str())])
+        .timeout(std::time::Duration::from_secs(10))
         .send()
         .await;
 

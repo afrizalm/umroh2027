@@ -32,6 +32,7 @@ const PRECACHE_URLS = [
   "/js/countdown.js",
   "/js/distance.js",
   "/js/pwa.js",
+  "/js/sender.js",
   "/vendor/three.min.js",
   "/api/guide",
   "/api/itinerary",

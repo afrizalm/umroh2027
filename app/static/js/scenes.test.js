@@ -200,6 +200,86 @@ test("showScene throws on an unknown step id", () => {
   assert.throws(() => showScene({}, "bukan-langkah"), /tidak dikenal/);
 });
 
+test("showScene skips rendering while the container is off-screen", () => {
+  // Same stub surface as the test above, but the IntersectionObserver
+  // callback is held so the test can flip visibility by hand.
+  const saved = {
+    document: globalThis.document,
+    window: globalThis.window,
+    ResizeObserver: globalThis.ResizeObserver,
+    IntersectionObserver: globalThis.IntersectionObserver,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+  };
+  class FakeElement {
+    constructor() { this.className = ""; this.textContent = ""; this.removed = false; }
+    remove() { this.removed = true; }
+  }
+  class FakeContainer {
+    constructor() {
+      this.clientWidth = 320;
+      this.clientHeight = 260;
+      this.children = [];
+    }
+    replaceChildren() { this.children = []; }
+    appendChild(el) { this.children.push(el); return el; }
+  }
+  class FakeResizeObserver {
+    observe() {}
+    disconnect() {}
+  }
+  let visibilityCallback;
+  let visibilityObserver;
+  class FakeIntersectionObserver {
+    constructor(cb) { visibilityCallback = cb; this.disconnected = false; visibilityObserver = this; }
+    observe() {}
+    disconnect() { this.disconnected = true; }
+  }
+  const rafCallbacks = [];
+  let nextRafId = 0;
+  globalThis.document = { createElement: () => new FakeElement() };
+  globalThis.window = {
+    devicePixelRatio: 1,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  globalThis.ResizeObserver = FakeResizeObserver;
+  globalThis.IntersectionObserver = FakeIntersectionObserver;
+  globalThis.requestAnimationFrame = (cb) => {
+    rafCallbacks.push(cb);
+    return ++nextRafId;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+
+  try {
+    const container = new FakeContainer();
+    const handle = showScene(container, "tawaf");
+    assert.ok(visibilityCallback, "IntersectionObserver observes the container");
+
+    // Off-screen: driving frames renders nothing, but the loop keeps
+    // scheduling the next frame so it can resume.
+    visibilityCallback([{ isIntersecting: false }]);
+    rafCallbacks[0](performance.now() + 100);
+    assert.equal(handle.renderer.renderCalls, 0, "no render while hidden");
+    assert.equal(rafCallbacks.length, 2, "loop keeps scheduling while hidden");
+    rafCallbacks[1](performance.now() + 200);
+    assert.equal(handle.renderer.renderCalls, 0, "still no render while hidden");
+
+    // Back on-screen: the next frame renders again.
+    visibilityCallback([{ isIntersecting: true }]);
+    rafCallbacks[2](performance.now() + 300);
+    assert.equal(handle.renderer.renderCalls, 1, "render resumes when visible");
+
+    handle.dispose();
+    assert.ok(visibilityObserver.disconnected, "visibility observer disconnected");
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
+});
+
 test("showScene renders a scene with its caption and dispose() stops the loop", () => {
   // Stub the browser surface showScene touches: DOM, window,
   // ResizeObserver, and requestAnimationFrame (recorded, never invoked
@@ -208,6 +288,7 @@ test("showScene renders a scene with its caption and dispose() stops the loop", 
     document: globalThis.document,
     window: globalThis.window,
     ResizeObserver: globalThis.ResizeObserver,
+    IntersectionObserver: globalThis.IntersectionObserver,
     requestAnimationFrame: globalThis.requestAnimationFrame,
     cancelAnimationFrame: globalThis.cancelAnimationFrame,
   };
@@ -242,6 +323,13 @@ test("showScene renders a scene with its caption and dispose() stops the loop", 
     removeEventListener: (type, fn) => removedListeners.push([type, fn]),
   };
   globalThis.ResizeObserver = FakeResizeObserver;
+  // The container starts visible: the observer reports intersecting
+  // as soon as it observes, so the loop renders as before.
+  globalThis.IntersectionObserver = class {
+    constructor() { this.disconnected = false; }
+    observe() {}
+    disconnect() { this.disconnected = true; }
+  };
   globalThis.requestAnimationFrame = (cb) => {
     rafCallbacks.push(cb);
     return ++nextRafId;

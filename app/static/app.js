@@ -4,6 +4,7 @@ import { showScene } from "./js/scenes3d.js";
 import { countdownTarget, countdownParts } from "./js/countdown.js";
 import { haversineMeters, formatDistance } from "./js/distance.js";
 import { registerServiceWorker } from "./js/pwa.js";
+import { resolveSender, SENDER_KEY } from "./js/sender.js";
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -174,6 +175,10 @@ async function renderTranslator() {
   let from = "id";
   let to = "ar";
 
+  // Last successful translation: the swap button copies only this,
+  // never the "Menerjemahkan…" / error status text in the output.
+  let lastTranslation = "";
+
   const direction = el("p", `${LANG_LABEL[from]} → ${LANG_LABEL[to]}`);
   direction.className = "translator-direction";
   section.appendChild(direction);
@@ -222,7 +227,7 @@ async function renderTranslator() {
       "dir",
       from === "ar" ? "rtl" : "ltr",
     );
-    input.value = output.textContent;
+    input.value = lastTranslation;
     output.textContent = "";
   });
   controls.appendChild(swap);
@@ -255,7 +260,7 @@ async function renderTranslator() {
     if (!text) return;
     output.textContent = "Menerjemahkan…";
     try {
-      const response = await fetch("/api/translate", {
+      const response = await fetch(`/api/translate?code=${encodeURIComponent(loadRoomCode())}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text, from, to }),
@@ -263,6 +268,7 @@ async function renderTranslator() {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const result = await response.json();
       output.textContent = result.translated;
+      lastTranslation = result.translated;
       output.setAttribute("dir", to === "ar" ? "rtl" : "ltr");
       output.setAttribute("lang", to);
     } catch (error) {
@@ -326,6 +332,8 @@ function initNames() {
         name2: name2.textContent.trim() || DEFAULT_NAMES.name2,
       }),
     );
+    // A renamed jemaah renames the "Saya adalah" options too.
+    updateChatSenderOptions();
   };
   // Save on every edit and on blur (blur also restores a default if
   // the user emptied a name).
@@ -341,6 +349,36 @@ function initNames() {
 }
 
 initNames();
+
+// ---- Chat sender identity (per-device, fix wave I1) ----
+// Which editable name this device sends as. Stored as "name1" |
+// "name2" under SENDER_KEY; anything else (or nothing stored) means
+// name1, so an install without a stored choice behaves as before.
+function loadSenderKey() {
+  try {
+    const saved = localStorage.getItem(SENDER_KEY);
+    if (saved === "name1" || saved === "name2") return saved;
+  } catch {
+    // Storage unavailable: fall back to the first name.
+  }
+  return "name1";
+}
+
+function currentSender() {
+  return resolveSender(loadNames(), loadSenderKey());
+}
+
+// Refresh the "Saya adalah" option labels from the editable names;
+// called on load and whenever a name is edited.
+function updateChatSenderOptions() {
+  const select = document.getElementById("chat-sender");
+  if (!select) return;
+  const names = loadNames();
+  for (const option of select.options) {
+    if (option.value === "name1") option.textContent = names.name1;
+    if (option.value === "name2") option.textContent = names.name2;
+  }
+}
 
 // ---- Countdown to departure (fixed target, updated every second) ----
 
@@ -425,12 +463,21 @@ async function renderItinerary() {
 
     const flights = el("div");
     flights.appendChild(el("h3", "Penerbangan"));
+    const formatFlightTime = (iso) =>
+      new Date(iso).toLocaleString("id-ID", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "Asia/Jakarta",
+      });
     for (const leg of [itinerary.outbound, itinerary.return]) {
       if (!leg) continue;
       flights.appendChild(
         el(
           "p",
-          `${leg.flight} ${leg.from} → ${leg.to}: berangkat ${leg.depart}, tiba ${leg.arrive}`,
+          `${leg.flight} ${leg.from} → ${leg.to}: berangkat ${formatFlightTime(leg.depart)}, tiba ${formatFlightTime(leg.arrive)}`,
         ),
       );
     }
@@ -557,9 +604,9 @@ function initGps() {
 
   shareButton.addEventListener("click", () => {
     if (!currentPosition) return;
-    // Sender is the first editable name in the header.
+    // Sender is this device's chosen identity (see currentSender).
     const message = {
-      sender: loadNames().name1,
+      sender: currentSender(),
       kind: "location",
       lat: currentPosition.coords.latitude,
       lon: currentPosition.coords.longitude,
@@ -669,6 +716,21 @@ function initChat() {
   codeInput.value = loadRoomCode();
   let socket = null;
 
+  // Per-device sender identity: label the options from the editable
+  // names, restore this device's stored choice, persist changes.
+  const senderSelect = document.getElementById("chat-sender");
+  if (senderSelect) {
+    updateChatSenderOptions();
+    senderSelect.value = loadSenderKey();
+    senderSelect.addEventListener("change", () => {
+      try {
+        localStorage.setItem(SENDER_KEY, senderSelect.value);
+      } catch {
+        // Storage unavailable: the choice still applies this session.
+      }
+    });
+  }
+
   async function loadHistory(code) {
     try {
       const response = await fetch(`/api/chat/messages?code=${encodeURIComponent(code)}`);
@@ -730,7 +792,7 @@ function initChat() {
     const text = input.value.trim();
     if (!text) return;
     const result = sendChatMessage({
-      sender: loadNames().name1,
+      sender: currentSender(),
       kind: "text",
       text,
     });

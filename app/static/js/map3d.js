@@ -296,11 +296,21 @@ export async function initMap3D(container, doors) {
   resizeObserver.observe(container);
   window.addEventListener("resize", resize);
 
+  // Pause rendering while the map is scrolled off-screen: six WebGL
+  // contexts rendering at full frame rate would drain a phone battery
+  // for nothing. The RAF loop keeps running so rendering resumes the
+  // moment the map is visible again.
+  let visible = true;
+  const visibilityObserver = new IntersectionObserver((entries) => {
+    visible = entries[entries.length - 1].isIntersecting;
+  });
+  visibilityObserver.observe(container);
+
   let raf = 0;
   let disposed = false;
   function frame() {
     if (disposed) return;
-    renderer.render(scene, camera);
+    if (visible) renderer.render(scene, camera);
     raf = requestAnimationFrame(frame);
   }
   frame();
@@ -315,6 +325,7 @@ export async function initMap3D(container, doors) {
       disposed = true;
       cancelAnimationFrame(raf);
       resizeObserver.disconnect();
+      visibilityObserver.disconnect();
       window.removeEventListener("resize", resize);
       renderer.dispose();
       renderer.domElement.remove();

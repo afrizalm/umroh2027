@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-import { MODEL_HALF, PLATFORM_TOP, positionToWorld, createDoorMarker, buildModel, fetchDoors } from "./map3d.js";
+import { MODEL_HALF, PLATFORM_TOP, positionToWorld, createDoorMarker, buildModel, fetchDoors, initMap3D } from "./map3d.js";
 
 // Minimal THREE stub: only the constructors map3d.js touches.
 class FakeObject {
@@ -196,5 +196,135 @@ test("fetchDoors returns the gates array on success", async () => {
     assert.deepEqual(await fetchDoors(), doors.gates);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test("initMap3D skips rendering while the map is off-screen", async () => {
+  // Same stub-THREE pattern as scenes.test.js, extended with the
+  // browser surface initMap3D touches (canvas element, popup element,
+  // ResizeObserver, IntersectionObserver, requestAnimationFrame).
+  const saved = {
+    THREE: globalThis.THREE,
+    document: globalThis.document,
+    window: globalThis.window,
+    ResizeObserver: globalThis.ResizeObserver,
+    IntersectionObserver: globalThis.IntersectionObserver,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+  };
+  class FakeVector3 {
+    constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+  }
+  class FakeVector2 {
+    set() {}
+  }
+  class FakeRaycaster {
+    setFromCamera() {}
+    intersectObjects() { return []; }
+  }
+  class FakeCamera extends FakeObject {
+    lookAt() {}
+    updateProjectionMatrix() {}
+  }
+  class FakeDomElement {
+    constructor() { this.removed = false; this.listeners = {}; }
+    addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+    setPointerCapture() {}
+    getBoundingClientRect() {
+      return { left: 0, top: 0, width: 320, height: 260 };
+    }
+    remove() { this.removed = true; }
+  }
+  class FakeRenderer {
+    constructor() {
+      this.renderCalls = 0;
+      this.disposed = false;
+      this.domElement = new FakeDomElement();
+    }
+    setPixelRatio() {}
+    setSize() {}
+    render() { this.renderCalls += 1; }
+    dispose() { this.disposed = true; }
+  }
+  class FakeElement {
+    constructor() { this.className = ""; this.hidden = false; this.removed = false; }
+    replaceChildren() {}
+    append() {}
+    addEventListener() {}
+    remove() { this.removed = true; }
+  }
+  class FakeContainer {
+    constructor() {
+      this.clientWidth = 320;
+      this.clientHeight = 260;
+      this.children = [];
+    }
+    appendChild(el) { this.children.push(el); return el; }
+  }
+  class FakeResizeObserver {
+    observe() {}
+    disconnect() {}
+  }
+  let visibilityCallback;
+  let visibilityObserver;
+  class FakeIntersectionObserver {
+    constructor(cb) {
+      visibilityCallback = cb;
+      this.disconnected = false;
+      visibilityObserver = this;
+    }
+    observe() {}
+    disconnect() { this.disconnected = true; }
+  }
+  const rafCallbacks = [];
+  globalThis.THREE = {
+    ...globalThis.THREE,
+    Vector3: FakeVector3,
+    Vector2: FakeVector2,
+    Raycaster: FakeRaycaster,
+    PerspectiveCamera: FakeCamera,
+    WebGLRenderer: FakeRenderer,
+  };
+  globalThis.document = { createElement: () => new FakeElement() };
+  globalThis.window = {
+    devicePixelRatio: 1,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  globalThis.ResizeObserver = FakeResizeObserver;
+  globalThis.IntersectionObserver = FakeIntersectionObserver;
+  globalThis.requestAnimationFrame = (cb) => {
+    rafCallbacks.push(cb);
+    return rafCallbacks.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+
+  try {
+    const container = new FakeContainer();
+    const handle = await initMap3D(container, doors.gates);
+    assert.ok(visibilityCallback, "IntersectionObserver observes the container");
+    // The synchronous first frame renders while visible.
+    assert.equal(handle.renderer.renderCalls, 1);
+    assert.equal(rafCallbacks.length, 1);
+
+    // Off-screen: the next frame renders nothing, but the loop keeps
+    // scheduling the next frame so it can resume.
+    visibilityCallback([{ isIntersecting: false }]);
+    rafCallbacks[0]();
+    assert.equal(handle.renderer.renderCalls, 1, "no render while hidden");
+    assert.equal(rafCallbacks.length, 2, "loop keeps scheduling while hidden");
+
+    // Back on-screen: rendering resumes.
+    visibilityCallback([{ isIntersecting: true }]);
+    rafCallbacks[1]();
+    assert.equal(handle.renderer.renderCalls, 2, "render resumes when visible");
+
+    handle.dispose();
+    assert.ok(visibilityObserver.disconnected, "visibility observer disconnected");
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
   }
 });

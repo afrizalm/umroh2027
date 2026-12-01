@@ -88,7 +88,7 @@ direktori `app/` pada host (volume `./data:/app/data` di
   restart`) atau di-rebuild (`docker compose up -d --build`).
 - Riwayat **hilang** bila direktori `data/` di host dihapus — cadangkan
   berkala bila riwayat dianggap penting, misalnya:
-  `cp app/data/app.db app/data/app.db.bak`
+  `cp data/app.db data/app.db.bak`
 - File `data/app.db` tidak masuk git.
 
 ## Memperbarui aplikasi (update)

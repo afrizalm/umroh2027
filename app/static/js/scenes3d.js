@@ -192,12 +192,24 @@ export function showScene(container, stepId) {
   window.addEventListener("resize", resize);
 
   const startedAt = performance.now();
+  // Pause rendering while the scene is scrolled off-screen (same
+  // pattern as initMap3D): the RAF loop keeps running so rendering
+  // resumes the moment the viewer is visible again. The animation
+  // clock is absolute (now - startedAt), so skipping frames while
+  // hidden does not desync the staged animation.
+  let visible = true;
+  const visibilityObserver = new IntersectionObserver((entries) => {
+    visible = entries[entries.length - 1].isIntersecting;
+  });
+  visibilityObserver.observe(container);
   let raf = 0;
   let disposed = false;
   function frame(now) {
     if (disposed) return;
-    staged.update?.((now - startedAt) / 1000);
-    renderer.render(scene, camera);
+    if (visible) {
+      staged.update?.((now - startedAt) / 1000);
+      renderer.render(scene, camera);
+    }
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
@@ -212,6 +224,7 @@ export function showScene(container, stepId) {
       disposed = true;
       cancelAnimationFrame(raf);
       resizeObserver.disconnect();
+      visibilityObserver.disconnect();
       window.removeEventListener("resize", resize);
       renderer.dispose();
       renderer.domElement.remove();
