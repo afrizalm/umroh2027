@@ -1,5 +1,6 @@
 use axum::{routing::get, Json, Router};
 use serde_json::{json, Value};
+use tower_http::services::ServeDir;
 
 mod content;
 
@@ -9,9 +10,13 @@ async fn health() -> Json<Value> {
 
 #[tokio::main]
 async fn main() {
+    // Static files (index.html, app.js, style.css, js/) are served as a
+    // fallback so the API routes above keep precedence. ServeDir serves
+    // static/index.html for GET /.
     let app = Router::new()
         .route("/health", get(health))
-        .merge(content::routes());
+        .merge(content::routes())
+        .fallback_service(ServeDir::new("static"));
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:8080")
         .await

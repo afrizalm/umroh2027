@@ -1,0 +1,103 @@
+:root {
+  --text: #1a1a1a;
+  --muted: #555;
+  --border: #ddd;
+  --accent: #0b6e4f;
+  --card-bg: #fafafa;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 720px;
+  padding: 0 1rem 2rem;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+header h1 {
+  margin-bottom: 0.25rem;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+nav a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+nav a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+main section {
+  margin-top: 2rem;
+}
+
+.guide-step {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.doa-card {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--card-bg);
+}
+
+.doa-arabic {
+  font-size: 1.5rem;
+  line-height: 2;
+  margin: 0 0 0.5rem;
+}
+
+.doa-latin {
+  font-style: italic;
+  color: var(--muted);
+}
+
+.doa-play {
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.4rem;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+
+.doa-play:hover {
+  filter: brightness(1.1);
+}
+
+.doa-card details {
+  margin-top: 0.75rem;
+}
+
+.doa-card summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.doa-source {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+#guide-source {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
