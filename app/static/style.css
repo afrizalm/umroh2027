@@ -160,7 +160,6 @@ main section {
   border-radius: 0.5rem;
   overflow: hidden;
   background: #f2efe9;
-  touch-action: none;
 }
 
 .scene-viewer canvas {

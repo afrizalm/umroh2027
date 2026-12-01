@@ -32,11 +32,37 @@ class FakeRingGeometry extends FakeGeometry {}
 class FakePlaneGeometry extends FakeGeometry {}
 class FakeMaterial { constructor(opts) { this.opts = opts; } }
 class FakeColor { constructor(value) { this.value = value; } }
+class FakeVector3 {
+  constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; }
+}
+class FakeCamera extends FakeObject {
+  lookAt() { this.lookedAt = true; }
+  updateProjectionMatrix() { this.projectionUpdated = true; }
+}
+class FakeRenderer {
+  constructor(opts) {
+    this.opts = opts;
+    this.renderCalls = 0;
+    this.disposed = false;
+    this.sizes = [];
+    this.domElement = {
+      removed: false,
+      remove() { this.removed = true; },
+    };
+  }
+  setPixelRatio() {}
+  setSize(w, h) { this.sizes.push([w, h]); }
+  render() { this.renderCalls += 1; }
+  dispose() { this.disposed = true; }
+}
 globalThis.THREE = {
   Group: FakeObject,
   Mesh: FakeObject,
   Scene: FakeObject,
   Color: FakeColor,
+  Vector3: FakeVector3,
+  PerspectiveCamera: FakeCamera,
+  WebGLRenderer: FakeRenderer,
   AmbientLight: FakeObject,
   DirectionalLight: FakeObject,
   BoxGeometry: FakeBoxGeometry,
@@ -141,12 +167,13 @@ test("sai stages a pilgrim moving along the corridor", () => {
   }
 });
 
-test("cukur stages a pilgrim at the Safa end of the corridor", () => {
+test("cukur stages a pilgrim at the Marwah end of the corridor", () => {
   const { scene } = buildModel([]);
   const staged = SCENES.cukur(scene);
   const [pilgrim] = staged.group.children;
   assert.equal(pilgrim.position.x, 8);
-  assert.ok(pilgrim.position.z > 0, "pilgrim at the Safa (south) end");
+  assert.equal(pilgrim.position.z, -6);
+  assert.ok(pilgrim.position.z < 0, "pilgrim at the Marwah (north) end");
 });
 
 test("tertib stages the four ritual steps in order", () => {
@@ -160,8 +187,115 @@ test("tertib stages the four ritual steps in order", () => {
     pilgrims.map((p) => p.userData.stepId),
     ["niat-ihram", "tawaf", "sai", "cukur"],
   );
+  // Sa'i starts at Safa (south, z = 6); cukur/tahallul is where sa'i
+  // ends, at Marwah (north, z = -6).
+  const byStep = Object.fromEntries(
+    pilgrims.map((p) => [p.userData.stepId, p]),
+  );
+  assert.equal(byStep.sai.position.z, 6);
+  assert.equal(byStep.cukur.position.z, -6);
 });
 
 test("showScene throws on an unknown step id", () => {
   assert.throws(() => showScene({}, "bukan-langkah"), /tidak dikenal/);
+});
+
+test("showScene renders a scene with its caption and dispose() stops the loop", () => {
+  // Stub the browser surface showScene touches: DOM, window,
+  // ResizeObserver, and requestAnimationFrame (recorded, never invoked
+  // automatically, so the test drives the loop by hand).
+  const saved = {
+    document: globalThis.document,
+    window: globalThis.window,
+    ResizeObserver: globalThis.ResizeObserver,
+    requestAnimationFrame: globalThis.requestAnimationFrame,
+    cancelAnimationFrame: globalThis.cancelAnimationFrame,
+  };
+  class FakeElement {
+    constructor() { this.className = ""; this.textContent = ""; this.removed = false; }
+    remove() { this.removed = true; }
+  }
+  class FakeContainer {
+    constructor() {
+      this.clientWidth = 320;
+      this.clientHeight = 260;
+      this.children = [];
+    }
+    replaceChildren() { this.children = []; }
+    appendChild(el) { this.children.push(el); return el; }
+  }
+  let observer;
+  class FakeResizeObserver {
+    constructor() { observer = this; this.disconnected = false; }
+    observe(target) { this.observed = target; }
+    disconnect() { this.disconnected = true; }
+  }
+  const addedListeners = [];
+  const removedListeners = [];
+  const rafCallbacks = [];
+  const cancelledRaf = [];
+  let nextRafId = 0;
+  globalThis.document = { createElement: () => new FakeElement() };
+  globalThis.window = {
+    devicePixelRatio: 1,
+    addEventListener: (type, fn) => addedListeners.push([type, fn]),
+    removeEventListener: (type, fn) => removedListeners.push([type, fn]),
+  };
+  globalThis.ResizeObserver = FakeResizeObserver;
+  globalThis.requestAnimationFrame = (cb) => {
+    rafCallbacks.push(cb);
+    return ++nextRafId;
+  };
+  globalThis.cancelAnimationFrame = (id) => cancelledRaf.push(id);
+
+  try {
+    const container = new FakeContainer();
+    const handle = showScene(container, "tawaf");
+
+    assert.equal(handle.stepId, "tawaf");
+    assert.equal(handle.caption, CAPTIONS.tawaf);
+    // Caption overlay is rendered into the container.
+    const caption = container.children.find(
+      (el) => el.className === "scene-caption",
+    );
+    assert.ok(caption, "caption element rendered");
+    assert.equal(caption.textContent, CAPTIONS.tawaf);
+    // Renderer canvas is mounted and sized to the container.
+    assert.ok(container.children.includes(handle.renderer.domElement));
+    assert.deepEqual(handle.renderer.sizes[0], [320, 260]);
+    assert.ok(observer.observed === container, "ResizeObserver observes container");
+    assert.ok(
+      addedListeners.some(([type]) => type === "resize"),
+      "window resize listener registered",
+    );
+
+    // Drive one animation frame by hand: the loop renders and
+    // re-requests the next frame.
+    assert.equal(rafCallbacks.length, 1);
+    rafCallbacks[0](performance.now() + 100);
+    assert.equal(handle.renderer.renderCalls, 1);
+    assert.equal(rafCallbacks.length, 2);
+
+    // dispose() stops the loop, tears down the observer/listener, and
+    // removes the canvas and caption.
+    handle.dispose();
+    assert.deepEqual(cancelledRaf, [2], "latest frame cancelled");
+    assert.ok(handle.renderer.disposed, "renderer disposed");
+    assert.ok(handle.renderer.domElement.removed, "canvas removed");
+    assert.ok(caption.removed, "caption removed");
+    assert.ok(observer.disconnected, "ResizeObserver disconnected");
+    assert.ok(
+      removedListeners.some(([type]) => type === "resize"),
+      "window resize listener removed",
+    );
+
+    // A frame callback fired after dispose renders nothing.
+    rafCallbacks[1](performance.now() + 200);
+    assert.equal(handle.renderer.renderCalls, 1);
+  } finally {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete globalThis[key];
+      else globalThis[key] = value;
+    }
+  }
 });

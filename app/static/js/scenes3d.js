@@ -30,7 +30,7 @@ export const SCENE_VIEWS = {
   "niat-ihram": { camera: [0, 8, 18], target: [0, 1, 6] },
   tawaf: { camera: [0, 16, 10], target: [0, 1, 0] },
   sai: { camera: [18, 8, 0], target: [8, 1, 0] },
-  cukur: { camera: [14, 6, 10], target: [8, 1, 6] },
+  cukur: { camera: [14, 6, -10], target: [8, 1, -6] },
   tertib: { camera: [0, 18, 18], target: [0, 1, 0] },
 };
 
@@ -115,20 +115,21 @@ export const SCENES = {
   },
 
   cukur(scene) {
-    // One pilgrim at the Safa (south) end of the corridor, where sa'i
-    // ends and tahallul begins.
-    return stage(scene, "cukur", [createPilgrim(8, 6)]);
+    // One pilgrim at the Marwah (north) end of the corridor, where
+    // sa'i ends and tahallul begins.
+    return stage(scene, "cukur", [createPilgrim(8, -6)]);
   },
 
   tertib(scene) {
     // One pilgrim per ritual step, in order along the route: south
-    // entrance (niat ihram), tawaf ring, corridor north end (sa'i),
-    // corridor south end (cukur/tahallul).
+    // entrance (niat ihram), tawaf ring, corridor south end (sa'i,
+    // which starts at Safa), corridor north end (cukur/tahallul,
+    // where sa'i ends at Marwah).
     const stops = [
       { stepId: "niat-ihram", x: 0, z: 9.5, color: 0xffffff },
       { stepId: "tawaf", x: 3.6, z: 0, color: 0xc9a227 },
-      { stepId: "sai", x: 8, z: -6, color: 0x0b6e4f },
-      { stepId: "cukur", x: 8, z: 6, color: 0x2f6fb2 },
+      { stepId: "sai", x: 8, z: 6, color: 0x0b6e4f },
+      { stepId: "cukur", x: 8, z: -6, color: 0x2f6fb2 },
     ];
     const pilgrims = stops.map(({ stepId, x, z, color }, index) => {
       const pilgrim = createPilgrim(x, z, color);
