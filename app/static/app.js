@@ -2,6 +2,7 @@ import { playDoa } from "./js/tts.js";
 import { initMap3D } from "./js/map3d.js";
 import { showScene } from "./js/scenes3d.js";
 import { countdownTarget, countdownParts } from "./js/countdown.js";
+import { haversineMeters, formatDistance } from "./js/distance.js";
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -450,3 +451,156 @@ async function renderItinerary() {
 }
 
 renderItinerary();
+
+// ---- GPS — position, distances, share location ----
+
+const KAABA = { lat: 21.422487, lon: 39.826206 };
+// Masjidil Haram reference point = the Ka'bah coordinates: the Haram
+// encloses the Ka'bah, so the distance to the Ka'bah IS the meaningful
+// Haram distance.
+const MASJIDIL_HARAM = KAABA;
+
+// Fallback hotel pins (approximate map pins, corroborated per hotel)
+// used only if /api/itinerary cannot be fetched; the API values —
+// lat/lon plus the published distance_m — take precedence.
+const FALLBACK_HOTELS = [
+  { city: "Makkah", name: "Anjum", lat: 21.424674, lon: 39.819645, distance_m: 250 },
+  { city: "Madinah", name: "Nozol Royal Inn", lat: 24.472755, lon: 39.610553, distance_m: 200 },
+];
+
+// ---- Share location into the chat (Task 9) ----
+// The chat does not exist yet: Task 9 builds it as a WebSocket
+// (GET /ws/chat?code=<ROOM_CODE>). Until then, sendChatMessage sends
+// {sender, kind: "location", lat, lon} over the chat socket if one is
+// open, and otherwise queues the message in pendingChatOutbox, which
+// Task 9's chat module flushes by calling setChatSocket on connect.
+// The GPS panel never breaks because the chat isn't there yet.
+let chatSocket = null;
+const pendingChatOutbox = [];
+
+export function setChatSocket(socket) {
+  chatSocket = socket;
+  while (
+    chatSocket &&
+    chatSocket.readyState === WebSocket.OPEN &&
+    pendingChatOutbox.length
+  ) {
+    chatSocket.send(JSON.stringify(pendingChatOutbox.shift()));
+  }
+}
+
+export function sendChatMessage(message) {
+  if (chatSocket && chatSocket.readyState === WebSocket.OPEN) {
+    chatSocket.send(JSON.stringify(message));
+    return "sent";
+  }
+  pendingChatOutbox.push(message);
+  return "queued";
+}
+
+async function loadHotels() {
+  try {
+    const response = await fetch("/api/itinerary");
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const itinerary = await response.json();
+    const hotels = [];
+    for (const [city, hotel] of [
+      ["Makkah", itinerary.hotels?.makkah],
+      ["Madinah", itinerary.hotels?.madinah],
+    ]) {
+      if (hotel && typeof hotel.lat === "number" && typeof hotel.lon === "number") {
+        hotels.push({
+          city,
+          name: hotel.name,
+          lat: hotel.lat,
+          lon: hotel.lon,
+          distance_m: hotel.distance_m,
+        });
+      }
+    }
+    if (hotels.length) return hotels;
+  } catch (error) {
+    console.error("Failed to load hotel coordinates:", error);
+  }
+  return FALLBACK_HOTELS;
+}
+
+function initGps() {
+  const status = document.getElementById("gps-status");
+  const coordsEl = document.getElementById("gps-coords");
+  const distancesEl = document.getElementById("gps-distances");
+  const shareButton = document.getElementById("gps-share");
+  const shareStatus = document.getElementById("gps-share-status");
+  if (!status || !coordsEl || !distancesEl || !shareButton || !shareStatus) return;
+
+  const unavailable = () => {
+    status.textContent = "Lokasi tidak tersedia — periksa izin lokasi";
+  };
+
+  if (!("geolocation" in navigator)) {
+    unavailable();
+    return;
+  }
+
+  let currentPosition = null;
+
+  shareButton.addEventListener("click", () => {
+    if (!currentPosition) return;
+    // Sender is the first editable name in the header.
+    const message = {
+      sender: loadNames().name1,
+      kind: "location",
+      lat: currentPosition.coords.latitude,
+      lon: currentPosition.coords.longitude,
+    };
+    const result = sendChatMessage(message);
+    shareStatus.textContent =
+      result === "sent"
+        ? "Lokasi dibagikan ke chat."
+        : "Lokasi tersimpan — akan dikirim saat chat terhubung";
+  });
+
+  navigator.geolocation.getCurrentPosition(
+    async (position) => {
+      currentPosition = position;
+      const { latitude, longitude } = position.coords;
+      status.textContent = "Posisi ditemukan.";
+      coordsEl.textContent = `Posisi saya: ${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+
+      const targets = [
+        { label: "Ka'bah", lat: KAABA.lat, lon: KAABA.lon },
+        { label: "Masjidil Haram (diukur ke Ka'bah)", lat: MASJIDIL_HARAM.lat, lon: MASJIDIL_HARAM.lon },
+      ];
+      for (const hotel of await loadHotels()) {
+        targets.push({
+          label: `Hotel ${hotel.name} (${hotel.city})`,
+          lat: hotel.lat,
+          lon: hotel.lon,
+          walking_m: hotel.distance_m,
+        });
+      }
+
+      // Distances are computed client-side from distance.js, so they
+      // work offline once the page is cached.
+      distancesEl.replaceChildren();
+      for (const target of targets) {
+        const live = haversineMeters(latitude, longitude, target.lat, target.lon);
+        let text = `${target.label}: ${formatDistance(live)}`;
+        if (typeof target.walking_m === "number") {
+          // The published figure is the walking distance to the nearest
+          // mosque gate, not the straight line to the centre, so it is
+          // smaller than the live straight-line distance above.
+          text += ` (jalan kaki ke pintu masjid terdekat: ${target.walking_m} m)`;
+        }
+        distancesEl.appendChild(el("li", text));
+      }
+      shareButton.disabled = false;
+    },
+    () => {
+      unavailable();
+    },
+    { timeout: 10000 },
+  );
+}
+
+initGps();

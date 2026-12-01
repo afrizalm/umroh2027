@@ -19,6 +19,7 @@
       <nav aria-label="Bagian aplikasi">
         <a href="#panduan" aria-current="page">Panduan</a>
         <a href="#peta">Peta 3D</a>
+        <a href="#gps">GPS</a>
         <a href="#chat">Chat</a>
         <a href="#itinerary">Itinerary</a>
         <a href="#checklist">Checklist</a>
@@ -45,6 +46,14 @@
         <p id="map-note" class="map-note">
           Posisi pintu bersifat skematis, bukan peta resmi — ikuti rambu di lokasi.
         </p>
+      </section>
+      <section id="gps" aria-labelledby="gps-heading">
+        <h2 id="gps-heading">GPS — Posisi Saya</h2>
+        <p id="gps-status">Meminta posisi…</p>
+        <p id="gps-coords"></p>
+        <ul id="gps-distances"></ul>
+        <button type="button" id="gps-share" disabled>📍 Bagikan lokasi ke chat</button>
+        <p id="gps-share-status"></p>
       </section>
       <section id="chat" aria-labelledby="chat-heading">
         <h2 id="chat-heading">Chat</h2>
