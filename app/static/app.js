@@ -1,5 +1,6 @@
 import { playDoa } from "./js/tts.js";
 import { initMap3D } from "./js/map3d.js";
+import { showScene } from "./js/scenes3d.js";
 
 function el(tag, text) {
   const node = document.createElement(tag);
@@ -46,6 +47,15 @@ function stepSection(step, index) {
   section.appendChild(heading);
   section.appendChild(el("p", step.description));
 
+  // Small 3D scene for this step (rendered after the section is in the
+  // DOM, so the viewer has a size); see renderGuide below.
+  const viewer = el("div");
+  viewer.className = "scene-viewer";
+  viewer.dataset.step = step.id;
+  viewer.setAttribute("role", "application");
+  viewer.setAttribute("aria-label", `Adegan 3D: ${step.title}`);
+  section.appendChild(viewer);
+
   for (const doa of step.doa ?? []) {
     section.appendChild(doaCard(doa));
   }
@@ -65,6 +75,18 @@ async function renderGuide() {
     guide.steps.forEach((step, index) => {
       container.appendChild(stepSection(step, index));
     });
+    // Render each step's 3D scene now that the viewers are in the DOM.
+    // A failed scene must not break the rest of the guide.
+    for (const viewer of container.querySelectorAll(".scene-viewer")) {
+      try {
+        showScene(viewer, viewer.dataset.step);
+      } catch (error) {
+        viewer.replaceChildren(
+          el("p", "Adegan 3D gagal dimuat."),
+        );
+        console.error("Failed to load 3D scene:", error);
+      }
+    }
   } catch (error) {
     container.replaceChildren(
       el("p", "Panduan gagal dimuat. Periksa koneksi lalu muat ulang halaman."),
